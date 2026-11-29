@@ -295,7 +295,7 @@ class BuiltInTypesTest : LKSymbolProcessorTest() {
 
         val tsTyping = typings[GeneratedTypings.TYPESCRIPT]
         assertNotNull(tsTyping)
-        assertContains(tsTyping, "cb: (value: number) => void")
+        assertContains(tsTyping, "cb: (this: void, value: number) => void")
 
         val luaTyping = typings[GeneratedTypings.LUA]
         assertNotNull(luaTyping)
@@ -425,7 +425,7 @@ class BuiltInTypesTest : LKSymbolProcessorTest() {
 
         val tsTyping = typings[GeneratedTypings.TYPESCRIPT]
         assertNotNull(tsTyping)
-        assertContains(tsTyping, "cb: (one: number, two: number, arg2: number, four: number) => number")
+        assertContains(tsTyping, "cb: (this: void, one: number, two: number, arg2: number, four: number) => number")
 
         val luaTyping = typings[GeneratedTypings.LUA]
         assertNotNull(luaTyping)

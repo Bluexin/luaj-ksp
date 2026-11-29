@@ -98,9 +98,21 @@ internal class LuaFunctionMapping(
 
                     buildMapFromLuaValue(context, receiver, keyBound, valueBound, wrapped, functionWrappers)
                 } else if (typeDeclaration.isExposed) {
+                    // LuaUserdata.checkuserdata(c) checks `c.isAssignableFrom(m_instance.javaClass)` and
+                    // returns m_instance itself - and m_instance is always the wrapped *domain* object
+                    // (see the generated Access class's `: LuaUserdata(wrapped)` constructor call), never
+                    // the Access wrapper. Checking against the wrapper's own class here would compare
+                    // apples to oranges (domain classes never extend their Access wrapper) and always
+                    // fail ; checking against the domain type itself is also what lets any subtype
+                    // implementing/extending it (e.g. any Element) satisfy an interface-typed parameter.
+                    // KSType.toClassName() throws if the declaration is a KSTypeAlias (e.g. an
+                    // @LuajExposeExternal'd external type like `typealias ExposedUUID = UUID`) rather
+                    // than resolving through to what it aliases, so that has to be done manually here.
+                    val domainClassName = (typeDeclaration as? KSTypeAlias)?.type?.resolve()?.toClassName()
+                        ?: type.toClassName()
                     CodeBlock.of(
-                        "(%L.checkuserdata(%T::class.java) as %T).%N",
-                        receiver, typeDeclaration.accessClassName, typeDeclaration.accessClassName, wrapped
+                        "%L.checkuserdata(%T::class.java) as %T",
+                        receiver, domainClassName, domainClassName
                     )
                 } else type.unsupportedTypeError(context)
             }

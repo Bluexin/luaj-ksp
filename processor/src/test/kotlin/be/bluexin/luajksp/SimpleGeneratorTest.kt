@@ -137,6 +137,54 @@ class SimpleGeneratorTest : LKSymbolProcessorTest() {
     }
 
     @Test
+    fun `test exposed type from lua is checked against domain class`() {
+        // Regression test : LuaUserdata.checkuserdata(c) compares c against the wrapped *domain* instance's
+        // class, not the Access wrapper's - so setting an exposed-typed property from Lua used to always
+        // fail, and subtypes of an exposed interface could not be passed in.
+        val kotlinSource = SourceFile.kotlin(
+            "KClass.kt", """
+                    import be.bluexin.luajksp.annotations.LuajExpose
+                    import be.bluexin.luajksp.annotations.LuajExposeExternal
+
+                    @LuajExpose
+                    interface Shape { val name: String }
+
+                    @LuajExpose
+                    class Square(override val name: String) : Shape
+
+                    @LuajExposeExternal("getMostSignificantBits", "getLeastSignificantBits")
+                    typealias ExposedUUID = java.util.UUID
+
+                    @LuajExpose
+                    class KClass(var shape: Shape, var uuid: ExposedUUID)
+                """
+        )
+
+        val result = compile(kotlinSource)
+
+        assertEquals(KotlinCompilation.ExitCode.OK, result.exitCode)
+
+        val firstUuid = UUID.randomUUID()
+        val instance = result.instance("KClass", result.instance("Square", "first"), firstUuid)
+        val access = result.instance("access.KClassAccess", instance)
+        assertIs<LuaUserdata>(access)
+
+        // Subtype of the interface-typed property, wrapped in its own Access
+        val square = result.instance("Square", "second")
+        val squareAccess = result.instance("access.SquareAccess", square)
+        assertIs<LuaUserdata>(squareAccess)
+        access.set("shape", squareAccess)
+        assertSame(square, result.classLoader.loadClass("KClass").getMethod("getShape").invoke(instance))
+
+        // Typealias'd external type
+        val newUuid = UUID.randomUUID()
+        val uuidAccess = result.instance("access.ExposedUUIDAccess", newUuid)
+        assertIs<LuaUserdata>(uuidAccess)
+        access.set("uuid", uuidAccess)
+        assertEquals(newUuid, result.classLoader.loadClass("KClass").getMethod("getUuid").invoke(instance))
+    }
+
+    @Test
     fun `test simple java processing`() {
         val javaSource = SourceFile.java(
             "JClass.java", """

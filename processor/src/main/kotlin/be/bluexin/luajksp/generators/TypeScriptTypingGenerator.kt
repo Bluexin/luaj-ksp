@@ -156,7 +156,17 @@ internal class TypeScriptTypingGenerator(
             if (receiver != null) {
                 add("this" to tsType(receiver))
                 addAll(functionTypeArgs(resolved.arguments.drop(1)))
-            } else addAll(functionTypeArgs(resolved.arguments))
+            } else {
+                // A plain Kotlin function value (no extension receiver) never has a Lua self to
+                // receive - without this, TSTL infers self-fulness for this nested type on its own
+                // (unlike a member directly under a `@noSelf` interface, which it does treat as
+                // self-less), silently expecting a Lua `function(self, ...)` wrapper around whatever
+                // closure the TS side assigns/passes here - which breaks the first invocation from
+                // Kotlin, since the self slot swallows the first real argument and leaves the rest
+                // short by one, read as `nil`.
+                add("this" to "void")
+                addAll(functionTypeArgs(resolved.arguments))
+            }
         },
         returnType = resolved.arguments.last().type,
         separator = " =>"
