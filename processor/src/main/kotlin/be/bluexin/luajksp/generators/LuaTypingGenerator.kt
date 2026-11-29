@@ -51,9 +51,15 @@ internal class LuaTypingGenerator(
                     (if (forDeclaration is KSClassDeclaration) {
                         forDeclaration.superTypes
                             .mapNotNull { it.resolve().declaration as? KSClassDeclaration }
-                            .singleOrNull {
-                                it.classKind == ClassKind.CLASS && it.isAnnotationPresent(LuajExpose::class)
-                            }?.simpleName?.getShortName()?.takeIf(String::isNotBlank)?.let { ": $it" } ?: ""
+                            .filter {
+                                (it.classKind == ClassKind.CLASS || it.classKind == ClassKind.INTERFACE) &&
+                                        it.isAnnotationPresent(LuajExpose::class)
+                            }
+                            .map { it.simpleName.getShortName() }
+                            .filter(String::isNotBlank)
+                            .toList()
+                            .takeIf(List<String>::isNotEmpty)
+                            ?.joinToString(prefix = ": ") ?: ""
                     } else "")
                 }
                 ${

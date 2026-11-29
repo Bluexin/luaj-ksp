@@ -31,9 +31,18 @@ annotation class LuajExpose(
 /**
  * Mark a property or function to be hidden from LuaJ.
  * Higher priority over [LuajExpose]
+ *
+ * Use as `@set:LuajExclude` on a `var` to keep it readable from Lua while hiding its setter
+ * (works on constructor properties too, unlike a `private set`), or `@get:LuajExclude` to hide
+ * only its getter.
  */
 @Retention(AnnotationRetention.RUNTIME)
-@Target(AnnotationTarget.FUNCTION, AnnotationTarget.PROPERTY)
+@Target(
+    AnnotationTarget.FUNCTION,
+    AnnotationTarget.PROPERTY,
+    AnnotationTarget.PROPERTY_GETTER,
+    AnnotationTarget.PROPERTY_SETTER
+)
 annotation class LuajExclude
 
 /**

@@ -120,14 +120,21 @@ internal class TypeScriptTypingGenerator(
     }
 
     private fun buildInterfaceHeader(forDeclaration: KSDeclaration, targetClassName: String): String {
+        // Both parent classes and exposed interfaces : TS interfaces can extend several, and members
+        // inherited from an exposed interface (e.g. its default methods) only exist on the child's access
+        // class through inheritance, so they must show up in the typing through `extends` as well.
         val extend = if (forDeclaration is KSClassDeclaration) {
             forDeclaration.superTypes
                 .mapNotNull { it.resolve().declaration as? KSClassDeclaration }
-                .singleOrNull {
-                    it.classKind == ClassKind.CLASS && it.isAnnotationPresent(LuajExpose::class)
+                .filter {
+                    (it.classKind == ClassKind.CLASS || it.classKind == ClassKind.INTERFACE) &&
+                            it.isAnnotationPresent(LuajExpose::class)
                 }
-                ?.simpleName?.getShortName()?.takeIf(String::isNotBlank)
-                ?.let { " extends $it" }
+                .map { it.simpleName.getShortName() }
+                .filter(String::isNotBlank)
+                .toList()
+                .takeIf(List<String>::isNotEmpty)
+                ?.joinToString(prefix = " extends ")
                 ?: ""
         } else ""
         return "export interface $targetClassName$extend"
@@ -195,6 +202,17 @@ internal class TypeScriptTypingGenerator(
     }
 
     private fun tsType(type: KSTypeReference): String {
+        val base = tsNonNullType(type)
+        val resolved = type.resolve()
+        // `any` and `void` already cover null/undefined ; `any | null` would only add noise.
+        return if (resolved.isMarkedNullable && base != "any" && base != "void") "${base.parenthesizedIfComplex()} | null"
+        else base
+    }
+
+    /** Wraps function types and unions so they can safely be used in a union or as an array element type. */
+    private fun String.parenthesizedIfComplex() = if ("=>" in this || '|' in this) "($this)" else this
+
+    private fun tsNonNullType(type: KSTypeReference): String {
         val resolved = type.resolve()
         tsTypeSimpleMapping(resolved.declaration)?.let { return it }
 
@@ -213,7 +231,7 @@ internal class TypeScriptTypingGenerator(
             ) {
                 val bound = resolved.arguments.singleOrNull()?.type
                     ?: error("Expected a single argument type", resolved.declaration)
-                "${tsType(bound)}[]"
+                "${tsType(bound).parenthesizedIfComplex()}[]"
             } else {
                 decl.simpleName.getShortName()
             }

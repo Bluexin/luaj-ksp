@@ -33,13 +33,19 @@ internal class KotlinAccessGenerator(
 
         val target = forDeclaration.accessClassName
 
-        val parentName = (if (forDeclaration is KSClassDeclaration) {
-            forDeclaration.superTypes
-                .mapNotNull { it.resolve().declaration as? KSClassDeclaration }
-                .singleOrNull {
-                    it.isAnnotationPresent(LuajExpose::class)
-                }?.accessClassName
-        } else null) ?: LuaUserdataClassName
+        // An access class can only extend one other access class, so a type may have at most one exposed
+        // direct supertype (class or interface). Silently picking one would drop the other's members at runtime.
+        val exposedParents = (forDeclaration as? KSClassDeclaration)?.superTypes
+            ?.mapNotNull { it.resolve().declaration as? KSClassDeclaration }
+            ?.filter { it.isAnnotationPresent(LuajExpose::class) }
+            ?.toList()
+            .orEmpty()
+        if (exposedParents.size > 1) error(
+            "Cannot generate access class for $receiverClassName : more than one directly exposed supertype " +
+                    "(${exposedParents.joinToString { it.simpleName.asString() }}), only one is supported",
+            forDeclaration
+        )
+        val parentName = exposedParents.singleOrNull()?.accessClassName ?: LuaUserdataClassName
 
         logger.info("Generating $target for $receiverClassName", forDeclaration)
         logger.logging("Properties : $properties")
