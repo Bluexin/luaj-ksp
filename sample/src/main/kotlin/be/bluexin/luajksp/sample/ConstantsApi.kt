@@ -25,6 +25,12 @@ object ConstantsApi {
     /** Not annotated, so must not be visible from Lua. */
     val hidden: Int = 1
 
+    /** Computed on every access. */
+    @LuajExpose
+    val counter: Int get() = ++calls
+
+    private var calls = 0
+
     @LuajExpose
     fun twice(value: Int): Int = value * 2
 }

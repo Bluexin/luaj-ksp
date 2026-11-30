@@ -41,6 +41,23 @@ class LibPropertiesTest {
     )
 
     @Test
+    fun `properties with a custom getter are evaluated on each access`() = run(
+        """
+            local first = consts.counter
+            assert_equals(first + 1, consts.counter)
+            assert_equals(first + 2, consts.counter)
+        """
+    )
+
+    @Test
+    fun `stored properties are not affected by the computed metatable`() = run(
+        """
+            assert_equals(42, consts.answer)
+            assert_equals(nil, consts.unknown)
+        """
+    )
+
+    @Test
     fun `library is registered in package loaded`() = run(
         """
             assert_equals(42, package.loaded["consts"].answer)

@@ -42,10 +42,12 @@ internal class LuaLibGenerator(
             .build()
 
         val functions = properties.values.filterIsInstance<ExposedFunction>()
-        // Exposed properties are read once, when the library is loaded, and stored as plain table fields :
-        // meant for constants. Mutations of the Kotlin side afterwards are not reflected.
+        // Properties backed by a field are read once, when the library is loaded, and stored as plain table
+        // fields : meant for constants. Computed properties (custom getter, no backing field) are instead
+        // evaluated on every access through an __index metamethod, keeping the same `lib.name` syntax.
         val constants = properties.values.filterIsInstance<ExposedPropertyLike>()
             .onEach { check(it.hasGetter && !it.hasSetter) { "Property ${it.simpleName} of lib $libName must be read-only" } }
+        val (computed, stored) = constants.partition { it.isComputed }
         val functionWrappers = mutableMapOf<String, KSType>()
 
         val call = FunSpec.builder("call")
@@ -58,7 +60,7 @@ internal class LuaLibGenerator(
                 functions.forEach {
                     addStatement("lib[%S] = %LWrapper()", it.simpleName, it.simpleName)
                 }
-                constants.forEach {
+                stored.forEach {
                     addStatement(
                         "lib[%S] = %L", it.simpleName,
                         mapping.kotlinToLua(
@@ -68,6 +70,12 @@ internal class LuaLibGenerator(
                             emptyMap(),
                             wrapped
                         )
+                    )
+                }
+                if (computed.isNotEmpty()) {
+                    addStatement(
+                        "lib.setmetatable(%T.tableOf(arrayOf(%T.INDEX, ComputedIndex())))",
+                        LuaValueClassName, LuaValueClassName
                     )
                 }
                 addStatement("env[%S] = lib", libName)
@@ -88,6 +96,36 @@ internal class LuaLibGenerator(
             .addProperty(wrapped)
             .addFunction(call)
             .apply {
+                if (computed.isNotEmpty()) addType(
+                    TypeSpec.classBuilder("ComputedIndex")
+                        .addModifiers(KModifier.PRIVATE, KModifier.INNER)
+                        .superclass(TwoArgFunctionName)
+                        .addFunction(
+                            FunSpec.builder("call")
+                                .addModifiers(KModifier.OVERRIDE)
+                                .addParameter("table", LuaValueClassName)
+                                .addParameter("key", LuaValueClassName)
+                                .returns(LuaValueClassName)
+                                .beginControlFlow("return when (key.checkjstring())")
+                                .apply {
+                                    computed.forEach {
+                                        addStatement(
+                                            "%S -> %L", it.simpleName,
+                                            mapping.kotlinToLua(
+                                                it.source,
+                                                "${wrapped.name}.${it.simpleName}",
+                                                it.type.resolve(),
+                                                emptyMap(),
+                                                wrapped
+                                            )
+                                        )
+                                    }
+                                    addStatement("else -> NIL")
+                                }
+                                .endControlFlow()
+                                .build()
+                        ).build()
+                )
                 functions.forEach { mapping.addKtFunctionWrapper(this, it.declaration, wrapped, functionWrappers) }
                 functionWrappers.toMap().forEach { (name, type) ->
                     mapping.addFunctionWrapper(this, forDeclaration, name, type, wrapped, functionWrappers.toMap())

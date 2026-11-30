@@ -88,6 +88,12 @@ internal sealed interface ExposedPropertyLike: ExposedData {
     val hasSetter: Boolean
     val type: KSTypeReference
 
+    /**
+     * Whether the value is computed on each access (no backing field), as opposed to a stored value.
+     * Used by libs, which snapshot stored values when loaded but must keep computed ones live.
+     */
+    val isComputed: Boolean
+
     data class FromKSProperty(
         private val property: KSPropertyDeclaration
     ) : ExposedPropertyLike {
@@ -99,6 +105,7 @@ internal sealed interface ExposedPropertyLike: ExposedData {
             get() = property.setter?.let {
                 Modifier.PRIVATE !in it.modifiers && it.exclude == null
             } ?: false
+        override val isComputed get() = !property.hasBackingField
         override val simpleName get() = property.simpleName.asString()
         override val type get() = property.type
         override val parentDeclaration get() = property.parentDeclaration
@@ -115,6 +122,7 @@ internal sealed interface ExposedPropertyLike: ExposedData {
     ) : ExposedPropertyLike {
         override val hasGetter get() = getter != null
         override val hasSetter get() = setter != null
+        override val isComputed get() = true
         override val parentDeclaration get() = getter?.parentDeclaration ?: setter?.parentDeclaration
         override val docString
             get() = listOfNotNull(
