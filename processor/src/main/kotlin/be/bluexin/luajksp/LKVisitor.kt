@@ -129,7 +129,7 @@ internal sealed class LKVisitor(
     ) : LKVisitor(logger) {
 
         override val KSPropertyDeclaration.include: Boolean
-            get() = false
+            get() = exclude == null && expose != null
 
         override val KSFunctionDeclaration.include: Boolean
             get() = !isConstructor() && exclude == null && expose != null

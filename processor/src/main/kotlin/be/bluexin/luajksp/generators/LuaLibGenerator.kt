@@ -41,7 +41,11 @@ internal class LuaLibGenerator(
             .initializer("wrapped")
             .build()
 
-        val functions = properties.values.mapNotNull { it as? ExposedFunction }
+        val functions = properties.values.filterIsInstance<ExposedFunction>()
+        // Exposed properties are read once, when the library is loaded, and stored as plain table fields :
+        // meant for constants. Mutations of the Kotlin side afterwards are not reflected.
+        val constants = properties.values.filterIsInstance<ExposedPropertyLike>()
+            .onEach { check(it.hasGetter && !it.hasSetter) { "Property ${it.simpleName} of lib $libName must be read-only" } }
         val functionWrappers = mutableMapOf<String, KSType>()
 
         val call = FunSpec.builder("call")
@@ -53,6 +57,18 @@ internal class LuaLibGenerator(
                 addStatement("val lib = %T()", LuaTableClassName)
                 functions.forEach {
                     addStatement("lib[%S] = %LWrapper()", it.simpleName, it.simpleName)
+                }
+                constants.forEach {
+                    addStatement(
+                        "lib[%S] = %L", it.simpleName,
+                        mapping.kotlinToLua(
+                            it.source,
+                            "${wrapped.name}.${it.simpleName}",
+                            it.type.resolve(),
+                            emptyMap(),
+                            wrapped
+                        )
+                    )
                 }
                 addStatement("env[%S] = lib", libName)
                 beginControlFlow("if (!env[%S].isnil())", "package")
